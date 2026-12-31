@@ -8,7 +8,7 @@ hold=45          # seconds the Mac has to stay awake with the lid closed
 after_charger=15 # and at least this long after the charger changes
 give_up=3600     # stop waiting for the lid to close after this long
 
-service="gui/$(id -u)/local.ajar"
+service="gui/$(id -u)/io.github.kylianmarceau.ajar"
 mode_file="$HOME/Library/Application Support/Ajar/mode"
 log="$HOME/Library/Logs/ajar-lid-test.log"
 
@@ -39,7 +39,7 @@ restart_as() {
 }
 
 if ! running; then
-	echo "Ajar isn't running. Run scripts/install.sh first."
+	echo "Ajar isn't running. Open it from Applications first."
 	exit 1
 fi
 : > "$log"

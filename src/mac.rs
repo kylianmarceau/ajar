@@ -120,14 +120,16 @@ impl Machine for Mac {
         self.power_flag("SleepDisabled")
     }
 
-    /// Needs the permission from scripts/setup.sh.
+    /// Needs the permission from packaging/permission.sh.
     fn set_switch(&mut self, on: bool) -> Result<(), String> {
         let value = if on { "1" } else { "0" };
         run(
             Command::new("/usr/bin/sudo").args(["-n", PMSET, "-a", "disablesleep", value]),
             TIME_LIMIT,
         )
-        .map_err(|_| "Ajar isn't allowed to change sleep yet. Run scripts/setup.sh".to_string())?;
+        .map_err(|_| {
+            "Ajar isn't allowed to change sleep. Quit it and open it again to fix that".to_string()
+        })?;
 
         // macOS takes a moment to act on it.
         let started = Instant::now();

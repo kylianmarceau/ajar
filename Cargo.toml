@@ -11,6 +11,7 @@ libc = "0.2"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = [
     "std",
+    "NSAlert",
     "NSApplication",
     "NSAttributedString",
     "NSButton",
@@ -47,6 +48,7 @@ objc2-core-graphics = { version = "0.3", default-features = false, features = [
 ] }
 objc2-foundation = { version = "0.3", default-features = false, features = [
     "std",
+    "NSAppleScript",
     "NSAttributedString",
     "NSDictionary",
     "NSGeometry",
@@ -55,6 +57,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
     "NSObjCRuntime",
     "NSProcessInfo",
     "NSString",
+    "NSValue",
 ] }
 objc2-io-kit = { version = "0.3", default-features = false, features = [
     "std",

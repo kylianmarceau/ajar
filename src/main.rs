@@ -10,14 +10,13 @@ mod mac;
 mod menu;
 mod rules;
 mod run;
+mod setup;
 mod worker;
 
 use std::fs::{self, File};
 use std::path::PathBuf;
-use std::process::{self, Command};
 use std::sync::Arc;
-use std::time::Duration;
-use std::{env, mem, ptr, thread};
+use std::{env, mem, process, ptr, thread};
 
 use objc2::MainThreadMarker;
 use objc2_foundation::{NSActivityOptions, NSProcessInfo, ns_string};
@@ -27,16 +26,20 @@ use mac::Mac;
 use worker::Worker;
 
 fn main() {
-    if !env::args().any(|arg| arg == "--service") && start_service() {
-        return;
-    }
+    let signals = hold_signals();
     let mtm = MainThreadMarker::new().expect("main runs on the main thread");
     let home = PathBuf::from(env::var_os("HOME").expect("HOME is set"));
+
     let folder = home.join("Library/Application Support/Ajar");
     fs::create_dir_all(&folder).expect("can create Ajar's folder");
+    let lock = File::create(folder.join("lock")).expect("can create the lock file");
+
+    let started_by_launchd = env::args().any(|argument| argument == "--service");
+    if !started_by_launchd && !setup::opened(&home, &lock, mtm) {
+        return;
+    }
 
     // One Ajar at a time, or two would fight over the switch. Held until it quits.
-    let lock = File::create(folder.join("lock")).expect("can create the lock file");
     if lock.try_lock().is_err() {
         eprintln!("Ajar is already running.");
         return;
@@ -50,7 +53,10 @@ fn main() {
     );
 
     let worker = Arc::new(Worker::new(&folder, home.join("Library/Logs/Ajar.log")));
-    stop_on_signals(worker.clone());
+    thread::spawn({
+        let worker = worker.clone();
+        move || stop_on(signals, &worker)
+    });
     thread::spawn({
         let worker = worker.clone();
         move || {
@@ -62,19 +68,10 @@ fn main() {
     menu::run(worker, mtm);
 }
 
-/// Opened by hand, for example after quitting it. Has launchd start Ajar with
-/// `--service` instead, as it does at login, so it's restarted if it crashes.
-/// Returns false if launchd can't, and then this copy just carries on.
-fn start_service() -> bool {
-    let service = format!("gui/{}/local.ajar", unsafe { libc::getuid() });
-    let mut start = Command::new("/bin/launchctl");
-    run::run(start.args(["kickstart", &service]), Duration::from_secs(20)).is_ok()
-}
-
-/// Logging out, shutting down and `launchctl` all end Ajar with a signal. Put
-/// normal sleep back first. Call this before starting any other thread, so
-/// they all leave these signals to this one.
-fn stop_on_signals(worker: Arc<Worker>) {
+/// Logging out, shutting down and `launchctl` all end Ajar with a signal. This
+/// holds those back for `stop_on`. It has to come before anything starts a
+/// thread, because threads only follow what was set when they started.
+fn hold_signals() -> libc::sigset_t {
     unsafe {
         let mut signals: libc::sigset_t = mem::zeroed();
         libc::sigemptyset(&mut signals);
@@ -82,11 +79,14 @@ fn stop_on_signals(worker: Arc<Worker>) {
             libc::sigaddset(&mut signals, signal);
         }
         libc::pthread_sigmask(libc::SIG_BLOCK, &signals, ptr::null_mut());
-        thread::spawn(move || {
-            let mut received = 0;
-            libc::sigwait(&signals, &mut received);
-            worker.stop();
-            process::exit(0);
-        });
+        signals
     }
+}
+
+/// Waits for one of those signals, puts normal sleep back and quits.
+fn stop_on(signals: libc::sigset_t, worker: &Worker) {
+    let mut received = 0;
+    unsafe { libc::sigwait(&signals, &mut received) };
+    worker.stop();
+    process::exit(0);
 }
