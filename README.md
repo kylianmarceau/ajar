@@ -30,7 +30,8 @@ Ajar starts when you log in. If you quit it, open it again from Applications.
 
 ## When it lets your Mac sleep
 
-- **Claude finished or is waiting for you:** 15 minutes later, so a reply from your phone still gets through. Choose **Until I turn it off** if Claude has longer waits planned, like a loop that runs every hour, or leaves a long command running in the background. Claude Code counts as finished during both.
+- **Claude finished or is waiting for you:** 15 minutes later, so a reply from your phone still gets through. Choose **Until I turn it off** if Claude has longer waits planned, like a loop that runs every hour.
+- **Claude finished but left a command running in the background**, like a long build: 15 minutes after the command is done, and two hours after Claude finished at the latest. The limit is there so a forgotten dev server can't keep your Mac awake all day.
 - **Battery at 10%**, unless it's plugged in.
 - **Too hot:** at once if macOS calls it critical, or after 10 minutes of high heat. If the lid is closed, it waits until you open it before starting again.
 

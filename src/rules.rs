@@ -6,6 +6,11 @@
 /// Stay awake this long after Claude finishes, so a reply from your phone still gets through.
 pub const GRACE_SECS: u64 = 15 * 60;
 
+/// A command Claude left running in the background counts as work, but only until
+/// this long after Claude itself finished. A dev server would otherwise keep the
+/// Mac awake for as long as it's left on.
+pub const BACKGROUND_SECS: u64 = 2 * 60 * 60;
+
 /// On battery, let the Mac sleep at this charge (percent)...
 pub const BATTERY_FLOOR: u8 = 10;
 /// ...and don't keep it awake again until it's back up to this, so it can't flicker at the edge.

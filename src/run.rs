@@ -21,29 +21,36 @@ pub fn run(command: &mut Command, limit: Duration) -> Result<Vec<u8>, String> {
     let mut stdout = child.stdout.take().expect("stdout is piped");
     let (send, receive) = mpsc::channel();
     thread::spawn(move || {
-        let mut output = Vec::new();
-        if stdout.read_to_end(&mut output).is_ok() {
-            let _ = send.send(output);
+        let mut part = [0; 8192];
+        while let Ok(length @ 1..) = stdout.read(&mut part) {
+            if send.send(part[..length].to_vec()).is_err() {
+                break;
+            }
         }
     });
-    let output = receive.recv_timeout(limit);
 
-    loop {
+    let status = loop {
         match child.try_wait() {
-            Ok(Some(status)) if status.success() => {
-                return output.map_err(|_| "took too long".to_string());
-            }
-            Ok(Some(status)) => return Err(status.to_string()),
-            Ok(None) if output.is_ok() && Instant::now() < deadline => {
-                thread::sleep(Duration::from_millis(5));
-            }
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(10)),
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err("took too long".to_string());
             }
         }
+    };
+    if !status.success() {
+        return Err(status.to_string());
     }
+
+    // This normally ends as soon as everything is in. If another process is still
+    // holding on to the output, it ends after a moment of silence instead.
+    let mut output = Vec::new();
+    while let Ok(part) = receive.recv_timeout(Duration::from_millis(250)) {
+        output.extend(part);
+    }
+    Ok(output)
 }
 
 #[cfg(test)]
@@ -64,6 +71,14 @@ mod tests {
     fn reports_failures() {
         assert!(sh("exit 3", Duration::from_secs(10)).is_err());
         assert!(run(&mut Command::new("/no/such/thing"), Duration::from_secs(1)).is_err());
+    }
+
+    #[test]
+    fn does_not_wait_for_something_the_command_left_behind() {
+        let started = Instant::now();
+        let output = sh("sleep 5 & echo done", Duration::from_secs(10)).unwrap();
+        assert_eq!(output, b"done\n");
+        assert!(started.elapsed() < Duration::from_secs(3));
     }
 
     #[test]
